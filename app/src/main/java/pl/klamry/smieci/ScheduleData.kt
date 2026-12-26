@@ -199,5 +199,3 @@ object ScheduleData {
     }
 }
 ```[cite: 1]
-
-Kliknij **Commit changes...** → **Commit changes** i daj znać, jak zapiszesz — przejdziemy do **`ReminderScheduler.kt`** i plików pod widget.
