@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -33,17 +34,116 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val today = LocalDate.now()
-            val upcoming = remember { ScheduleData.allEvents.filter { !it.date.isBefore(today) } }
-            val nextPickup = upcoming.firstOrNull()
 
+            var selectedLocation by remember { mutableStateOf(ReminderScheduler.getLocation(this)) }
             var daysBefore by remember { mutableIntStateOf(ReminderScheduler.getDaysBefore(this)) }
             var hour by remember { mutableIntStateOf(ReminderScheduler.getHour(this)) }
+            var showScheduleDialog by remember { mutableStateOf(false) }
             var statusMessage by remember { mutableStateOf<String?>(null) }
+
+            val upcoming = remember(selectedLocation) {
+                ScheduleData.getEventsForLocation(selectedLocation).filter { !it.date.isBefore(today) }
+            }
+            val nextPickup = upcoming.firstOrNull()
+
+            if (showScheduleDialog) {
+                var draftLocation by remember(selectedLocation) { mutableStateOf(selectedLocation) }
+                var draftDays by remember(daysBefore) { mutableIntStateOf(daysBefore) }
+                var draftHour by remember(hour) { mutableIntStateOf(hour) }
+
+                AlertDialog(
+                    onDismissRequest = { showScheduleDialog = false },
+                    title = { Text("Zmiana harmonogramu") },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(
+                                text = "Miejscowość",
+                                style = MaterialTheme.typography.labelLarge
+                            )
+                            LazyColumn(
+                                modifier = Modifier.heightIn(max = 220.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                items(ScheduleData.allLocations) { location ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        RadioButton(
+                                            selected = draftLocation == location,
+                                            onClick = { draftLocation = location }
+                                        )
+                                        Text(
+                                            text = location,
+                                            modifier = Modifier.padding(start = 6.dp)
+                                        )
+                                    }
+                                }
+                            }
+
+                            Text(
+                                text = "Wyprzedzenie powiadomienia",
+                                style = MaterialTheme.typography.labelLarge
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf(1, 2, 3).forEach { option ->
+                                    val label = if (option == 1) "1 dzień" else "$option dni"
+                                    FilterChip(
+                                        selected = draftDays == option,
+                                        onClick = { draftDays = option },
+                                        label = { Text(label) }
+                                    )
+                                }
+                            }
+
+                            Text(
+                                text = "Godzina: ${draftHour.toString().padStart(2, '0')}:00",
+                                style = MaterialTheme.typography.labelLarge
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf(18, 19, 20, 21).forEach { h ->
+                                    FilterChip(
+                                        selected = draftHour == h,
+                                        onClick = { draftHour = h },
+                                        label = { Text("$h:00") }
+                                    )
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        Button(
+                            onClick = {
+                                selectedLocation = draftLocation
+                                daysBefore = draftDays
+                                hour = draftHour
+                                ReminderScheduler.saveSettings(
+                                    this@MainActivity,
+                                    selectedLocation,
+                                    daysBefore,
+                                    hour,
+                                    0
+                                )
+                                ReminderScheduler.scheduleAll(this@MainActivity)
+                                showScheduleDialog = false
+                                statusMessage = "Zapisano: $selectedLocation, $daysBefore dni przed o ${hour}:00"
+                            }
+                        ) {
+                            Text("Zapisz")
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { showScheduleDialog = false }) {
+                            Text("Anuluj")
+                        }
+                    }
+                )
+            }
 
             Surface(modifier = Modifier.fillMaxSize()) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(
-                        text = "Harmonogram śmieci — Klamry",
+                        text = "Harmonogram śmieci — $selectedLocation",
                         style = MaterialTheme.typography.headlineSmall
                     )
 
@@ -88,72 +188,22 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
 
-                    Card(modifier = Modifier.fillMaxWidth()) {
-                        Column(modifier = Modifier.padding(14.dp)) {
-                            Text(
-                                text = "Wyprzedzenie powiadomienia",
-                                style = MaterialTheme.typography.labelLarge
-                            )
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(top = 8.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                listOf(1, 2, 3).forEach { option ->
-                                    val label = when (option) {
-                                        1 -> "1 dzień"
-                                        else -> "$option dni"
-                                    }
-                                    FilterChip(
-                                        selected = daysBefore == option,
-                                        onClick = {
-                                            daysBefore = option
-                                            ReminderScheduler.saveSettings(this@MainActivity, daysBefore, hour, 0)
-                                            ReminderScheduler.scheduleAll(this@MainActivity)
-                                            statusMessage = "Zapisano: $label przed o ${hour.toString().padStart(2, '0')}:00"
-                                        },
-                                        label = { Text(label) }
-                                    )
-                                }
-                            }
-
-                            Text(
-                                text = "Godzina powiadomienia: ${hour.toString().padStart(2, '0')}:00",
-                                style = MaterialTheme.typography.bodyMedium,
-                                modifier = Modifier.padding(top = 10.dp)
-                            )
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(top = 6.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                listOf(18, 19, 20, 21).forEach { h ->
-                                    FilterChip(
-                                        selected = hour == h,
-                                        onClick = {
-                                            hour = h
-                                            ReminderScheduler.saveSettings(this@MainActivity, daysBefore, hour, 0)
-                                            ReminderScheduler.scheduleAll(this@MainActivity)
-                                            statusMessage = "Zapisano godzinę: ${hour}:00"
-                                        },
-                                        label = { Text("$h:00") }
-                                    )
-                                }
-                            }
-                        }
+                    Button(
+                        onClick = { showScheduleDialog = true },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Zmiana harmonogramu")
                     }
 
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Button(
+                        OutlinedButton(
                             onClick = {
                                 ReminderScheduler.sendTestNotification(this@MainActivity)
                                 statusMessage = "Wysłano testowe powiadomienie."
@@ -165,7 +215,7 @@ class MainActivity : ComponentActivity() {
                         OutlinedButton(
                             onClick = {
                                 ReminderScheduler.scheduleAll(this@MainActivity)
-                                statusMessage = "Odświeżono alarmy."
+                                statusMessage = "Odświeżono alarmy i widget."
                             },
                             modifier = Modifier.weight(1f)
                         ) {
