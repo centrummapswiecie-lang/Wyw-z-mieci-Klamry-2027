@@ -25,12 +25,12 @@ object ReminderScheduler {
 
     fun getDaysBefore(context: Context): Int {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        return prefs.getInt(KEY_DAYS_BEFORE, 1) // domyślnie 1 dzień przed
+        return prefs.getInt(KEY_DAYS_BEFORE, 1).coerceAtLeast(1)
     }
 
     fun getHour(context: Context): Int {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        return prefs.getInt(KEY_HOUR, 20) // domyślnie 20:00
+        return prefs.getInt(KEY_HOUR, 20)
     }
 
     fun getMinute(context: Context): Int {
@@ -39,9 +39,10 @@ object ReminderScheduler {
     }
 
     fun saveSettings(context: Context, daysBefore: Int, hour: Int, minute: Int) {
+        val safeDays = daysBefore.coerceAtLeast(1)
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         prefs.edit()
-            .putInt(KEY_DAYS_BEFORE, daysBefore)
+            .putInt(KEY_DAYS_BEFORE, safeDays)
             .putInt(KEY_HOUR, hour)
             .putInt(KEY_MINUTE, minute)
             .apply()
@@ -83,7 +84,6 @@ object ReminderScheduler {
         val hour = getHour(context)
         val minute = getMinute(context)
 
-        // Najpierw usuwamy stare zaplanowane alarmy (dla bezpieczeństwa przy zmianie ustawień)
         ScheduleData.allEvents.forEachIndexed { index, _ ->
             val oldIntent = Intent(context, ReminderReceiver::class.java)
             val oldPending = PendingIntent.getBroadcast(
@@ -97,7 +97,6 @@ object ReminderScheduler {
             }
         }
 
-        // Planujemy nowe alarmy według aktualnych ustawień
         ScheduleData.allEvents.forEachIndexed { index, event ->
             val triggerDateTime = LocalDateTime.of(
                 event.date.minusDays(daysBefore),
@@ -106,7 +105,6 @@ object ReminderScheduler {
             if (triggerDateTime.isAfter(now)) {
                 val triggerMillis = triggerDateTime.atZone(zone).toInstant().toEpochMilli()
                 val whenText = when (daysBefore) {
-                    0L -> "Dziś"
                     1L -> "Jutro"
                     else -> "Za $daysBefore dni"
                 }
