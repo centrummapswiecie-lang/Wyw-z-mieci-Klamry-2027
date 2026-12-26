@@ -49,7 +49,6 @@ class MainActivity : ComponentActivity() {
 
                     Spacer(modifier = Modifier.height(12.dp))
 
-                    // Szybki przegląd najbliższego wywozu
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         colors = CardDefaults.cardColors(
@@ -91,7 +90,6 @@ class MainActivity : ComponentActivity() {
 
                     Spacer(modifier = Modifier.height(12.dp))
 
-                    // Ustawienia: ile dni przed wywozem + godzina
                     Card(modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.padding(14.dp)) {
                             Text(
@@ -104,11 +102,10 @@ class MainActivity : ComponentActivity() {
                                     .padding(top = 8.dp),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                listOf(0, 1, 2).forEach { option ->
+                                listOf(1, 2, 3).forEach { option ->
                                     val label = when (option) {
-                                        0 -> "W dniu"
                                         1 -> "1 dzień"
-                                        else -> "2 dni"
+                                        else -> "$option dni"
                                     }
                                     FilterChip(
                                         selected = daysBefore == option,
@@ -116,7 +113,7 @@ class MainActivity : ComponentActivity() {
                                             daysBefore = option
                                             ReminderScheduler.saveSettings(this@MainActivity, daysBefore, hour, 0)
                                             ReminderScheduler.scheduleAll(this@MainActivity)
-                                            statusMessage = "Zapisano: $label przed o ${hour}:00"
+                                            statusMessage = "Zapisano: $label przed o ${hour.toString().padStart(2, '0')}:00"
                                         },
                                         label = { Text(label) }
                                     )
@@ -152,7 +149,6 @@ class MainActivity : ComponentActivity() {
 
                     Spacer(modifier = Modifier.height(10.dp))
 
-                    // Szybki test + odświeżenie
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
