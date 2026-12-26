@@ -5,7 +5,6 @@ import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import android.widget.RemoteViews
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
@@ -41,17 +40,12 @@ class WasteWidgetProvider : AppWidgetProvider() {
                     1L -> "jutro"
                     else -> "za $daysLeft dni"
                 }
-                val colorInt = nextEvent.fraction.colorHex.toInt()
                 views.setTextViewText(R.id.widget_fraction, nextEvent.fraction.label)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    views.setTextViewTextColor(R.id.widget_fraction, colorInt)
-                }
+                views.setTextColor(R.id.widget_fraction, nextEvent.fraction.colorHex.toInt())
                 views.setTextViewText(R.id.widget_countdown, "$countdown • ${nextEvent.date}")
             } else {
                 views.setTextViewText(R.id.widget_fraction, "Brak terminów")
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    views.setTextViewTextColor(R.id.widget_fraction, 0xFFFFFFFF.toInt())
-                }
+                views.setTextColor(R.id.widget_fraction, 0xFFFFFFFF.toInt())
                 views.setTextViewText(R.id.widget_countdown, "Sprawdź harmonogram")
             }
 
