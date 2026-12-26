@@ -198,4 +198,3 @@ object ScheduleData {
         return getEventsForLocation(location).firstOrNull { !it.date.isBefore(fromDate) }
     }
 }
-```[cite: 1]
