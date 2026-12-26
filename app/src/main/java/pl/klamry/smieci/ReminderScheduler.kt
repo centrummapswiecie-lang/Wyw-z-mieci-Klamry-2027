@@ -4,6 +4,8 @@ import android.app.AlarmManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.Build
@@ -22,6 +24,18 @@ object ReminderScheduler {
     private const val KEY_DAYS_BEFORE = "days_before"
     private const val KEY_HOUR = "hour"
     private const val KEY_MINUTE = "minute"
+    private const val KEY_LOCATION = "location"
+    private const val MAX_ALARM_SLOTS = 260
+
+    fun getLocation(context: Context): String {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val saved = prefs.getString(KEY_LOCATION, ScheduleData.DEFAULT_LOCATION)
+        return if (saved != null && saved in ScheduleData.allLocations) {
+            saved
+        } else {
+            ScheduleData.DEFAULT_LOCATION
+        }
+    }
 
     fun getDaysBefore(context: Context): Int {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -38,14 +52,36 @@ object ReminderScheduler {
         return prefs.getInt(KEY_MINUTE, 0)
     }
 
-    fun saveSettings(context: Context, daysBefore: Int, hour: Int, minute: Int) {
+    fun saveSettings(
+        context: Context,
+        location: String,
+        daysBefore: Int,
+        hour: Int,
+        minute: Int
+    ) {
+        val safeLocation = if (location in ScheduleData.allLocations) location else ScheduleData.DEFAULT_LOCATION
         val safeDays = daysBefore.coerceAtLeast(1)
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         prefs.edit()
+            .putString(KEY_LOCATION, safeLocation)
             .putInt(KEY_DAYS_BEFORE, safeDays)
             .putInt(KEY_HOUR, hour)
             .putInt(KEY_MINUTE, minute)
             .apply()
+        updateWidgets(context)
+    }
+
+    fun updateWidgets(context: Context) {
+        val manager = AppWidgetManager.getInstance(context)
+        val component = ComponentName(context, WasteWidgetProvider::class.java)
+        val ids = manager.getAppWidgetIds(component)
+        if (ids.isNotEmpty()) {
+            val intent = Intent(context, WasteWidgetProvider::class.java).apply {
+                action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
+                putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
+            }
+            context.sendBroadcast(intent)
+        }
     }
 
     fun ensureChannel(context: Context) {
@@ -62,10 +98,11 @@ object ReminderScheduler {
 
     fun sendTestNotification(context: Context) {
         ensureChannel(context)
+        val location = getLocation(context)
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle("Test: Śmieci Klamry")
-            .setContentText("Powiadomienia działają poprawnie!")
+            .setContentTitle("Test: Śmieci ($location)")
+            .setContentText("Powiadomienia dla wybranej miejscowości działają poprawnie!")
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .build()
@@ -80,15 +117,17 @@ object ReminderScheduler {
         val zone = ZoneId.systemDefault()
         val now = LocalDateTime.now(zone)
 
+        val location = getLocation(context)
         val daysBefore = getDaysBefore(context).toLong()
         val hour = getHour(context)
         val minute = getMinute(context)
+        val events = ScheduleData.getEventsForLocation(location)
 
-        ScheduleData.allEvents.forEachIndexed { index, _ ->
+        for (slot in 0 until MAX_ALARM_SLOTS) {
             val oldIntent = Intent(context, ReminderReceiver::class.java)
             val oldPending = PendingIntent.getBroadcast(
                 context,
-                1000 + index,
+                1000 + slot,
                 oldIntent,
                 PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
             )
@@ -97,7 +136,8 @@ object ReminderScheduler {
             }
         }
 
-        ScheduleData.allEvents.forEachIndexed { index, event ->
+        events.forEachIndexed { index, event ->
+            if (index >= MAX_ALARM_SLOTS) return@forEachIndexed
             val triggerDateTime = LocalDateTime.of(
                 event.date.minusDays(daysBefore),
                 LocalTime.of(hour, minute)
@@ -110,7 +150,7 @@ object ReminderScheduler {
                 }
                 val intent = Intent(context, ReminderReceiver::class.java).apply {
                     putExtra(EXTRA_ID, 1000 + index)
-                    putExtra(EXTRA_TITLE, "Wystaw śmieci: ${event.fraction.label}")
+                    putExtra(EXTRA_TITLE, "Wystaw śmieci ($location): ${event.fraction.label}")
                     putExtra(EXTRA_BODY, "$whenText (${event.date}) odbiór frakcji: ${event.fraction.label}.")
                 }
                 val pendingIntent = PendingIntent.getBroadcast(
@@ -127,5 +167,7 @@ object ReminderScheduler {
                 }
             }
         }
+
+        updateWidgets(context)
     }
 }
